@@ -1,7 +1,7 @@
 
 import React, { useState, useRef } from 'react';
 import { LibraryItem, LibraryCategory } from '../types';
-import { Book, Plus, X, Link as LinkIcon, Edit, Trash2, Image as ImageIcon, Save, Maximize2, Lock } from 'lucide-react';
+import { Book, Plus, X, Link as LinkIcon, Edit, Trash2, Image as ImageIcon, Save, Maximize2 } from 'lucide-react';
 
 interface LibraryViewProps {
   items: LibraryItem[];
@@ -18,12 +18,10 @@ const CATEGORIES: LibraryCategory[] = ['LOCATIONS', 'BESTIARY', 'THE FIGURES', '
 const LibraryView: React.FC<LibraryViewProps> = ({ items, currentUser, selectedId, onSelect, onSaveItem, onDeleteItem, onNavigateToArticle }) => {
   const [activeTab, setActiveTab] = useState<LibraryCategory>('LOCATIONS');
   
-  // Local state for creating a NEW item (since it doesn't have an ID in 'items' yet)
   const [creatingItem, setCreatingItem] = useState<LibraryItem | null>(null);
 
   const filteredItems = items.filter(i => i.category === activeTab);
   
-  // Determine which item is currently active (Creation or Selection)
   const activeItem = creatingItem || (selectedId ? items.find(i => i.id === selectedId) : null);
 
   const handleCreate = () => {
@@ -36,7 +34,7 @@ const LibraryView: React.FC<LibraryViewProps> = ({ items, currentUser, selectedI
           linkedArticleIds: []
       };
       setCreatingItem(newItem);
-      onSelect(null); // Ensure no existing item is selected
+      onSelect(null);
   };
 
   const handleSaveAndClose = (item: LibraryItem) => {
@@ -77,7 +75,6 @@ const LibraryView: React.FC<LibraryViewProps> = ({ items, currentUser, selectedI
                     {cat}
                 </button>
             ))}
-            {/* Create Button */}
             {currentUser && (
                 <button 
                     onClick={handleCreate}
@@ -96,7 +93,6 @@ const LibraryView: React.FC<LibraryViewProps> = ({ items, currentUser, selectedI
                     onClick={() => onSelect(item.id)}
                     className="bg-parchment-100 border border-parchment-300 shadow-sm hover:shadow-md hover:border-yellow-600 transition-all rounded-sm flex flex-col overflow-hidden group cursor-pointer h-64 relative"
                 >
-                    {/* Preview Image */}
                     <div className="h-32 bg-parchment-200 w-full relative shrink-0 border-b border-parchment-300">
                         {item.imageUrl ? (
                             <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
@@ -109,7 +105,6 @@ const LibraryView: React.FC<LibraryViewProps> = ({ items, currentUser, selectedI
                             <Maximize2 size={14} />
                         </div>
                     </div>
-                    {/* Preview Content */}
                     <div className="p-4">
                         <h3 className="font-display font-bold text-lg text-parchment-900 mb-1 truncate">{item.name || "Untitled Entry"}</h3>
                         <p className="font-serif text-sm text-parchment-600 line-clamp-3 leading-relaxed">
@@ -126,7 +121,6 @@ const LibraryView: React.FC<LibraryViewProps> = ({ items, currentUser, selectedI
             </div>
         )}
 
-        {/* FULL SCREEN MODAL FOR CARD */}
         {activeItem && (
             <LibraryCardModal 
                 item={activeItem}
@@ -135,9 +129,6 @@ const LibraryView: React.FC<LibraryViewProps> = ({ items, currentUser, selectedI
                 onDelete={handleDeleteAndClose}
                 onClose={handleClose}
                 onNavigate={(id) => { 
-                    // Keep the current library item open in the history stack
-                    // But for now, App.tsx handles preserving the ID in history.
-                    // We just call the navigation function.
                     onNavigateToArticle(id); 
                 }}
             />
@@ -161,10 +152,8 @@ const LibraryCardModal = ({
     onClose: () => void,
     onNavigate: (id: string) => void
 }) => {
-    // If the item has no name (newly created), start in Edit mode automatically
     const [isEditing, setIsEditing] = useState(!item.name);
     
-    // Edit States
     const [name, setName] = useState(item.name);
     const [desc, setDesc] = useState(item.description);
     const [linkIdsStr, setLinkIdsStr] = useState((item.linkedArticleIds || []).join(', '));
@@ -195,10 +184,8 @@ const LibraryCardModal = ({
 
     return (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in">
-            {/* Modal Container */}
             <div className="bg-parchment-100 w-full max-w-3xl max-h-[90vh] rounded-sm shadow-2xl border-2 border-parchment-400 overflow-y-auto relative custom-scrollbar flex flex-col">
                 
-                {/* Sticky Close Button (Always visible on top right while scrolling) */}
                 <div className="sticky top-0 right-0 z-50 flex justify-end p-2 pointer-events-none">
                     <button 
                         onClick={onClose} 
@@ -208,7 +195,6 @@ const LibraryCardModal = ({
                     </button>
                 </div>
 
-                {/* TOP: IMAGE SECTION (Adaptive Size) */}
                 <div className="w-full bg-parchment-200 border-b border-parchment-300 relative group shrink-0 -mt-12 py-8 flex justify-center min-h-[200px]">
                     <div className="relative w-auto h-auto max-w-full max-h-[500px] shadow-md border-4 border-parchment-100 rounded-sm overflow-hidden flex items-center justify-center">
                         {isEditing ? (
@@ -241,11 +227,9 @@ const LibraryCardModal = ({
                     </div>
                 </div>
 
-                {/* BOTTOM: CONTENT SECTION */}
                 <div className="w-full p-6 bg-parchment-50 flex-1">
                     
                     {isEditing ? (
-                        // --- EDIT MODE ---
                         <div className="space-y-4 flex flex-col">
                             <div>
                                 <label className="block text-[10px] font-bold text-parchment-500 uppercase tracking-wider mb-1">Card Title</label>
@@ -264,7 +248,6 @@ const LibraryCardModal = ({
                                 <textarea 
                                     value={desc} 
                                     onChange={e => setDesc(e.target.value)}
-                                    // Massive height for description
                                     className="w-full text-lg font-serif border border-parchment-300 rounded p-4 h-[500px] outline-none resize-y bg-white text-parchment-800 leading-relaxed shadow-inner"
                                     placeholder="Write the full description here..."
                                 />
@@ -290,11 +273,9 @@ const LibraryCardModal = ({
                             </div>
                         </div>
                     ) : (
-                        // --- VIEW MODE ---
                         <div className="flex flex-col h-full min-h-[300px]">
                             <div className="flex justify-between items-start mb-6">
                                 <h2 className="font-display font-bold text-4xl text-parchment-900 border-b-2 border-parchment-200 pb-2 w-full leading-tight">{name}</h2>
-                                {/* EDIT BUTTON: Visible ONLY if logged in */}
                                 {currentUser && (
                                     <button 
                                         onClick={() => setIsEditing(true)}

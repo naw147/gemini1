@@ -1,21 +1,19 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { Article, Topic, ContentBlock, getScore, Category, User, GlobalContent, LibraryItem, IntroContent } from './types';
+import { Article, Topic, ContentBlock, getScore, Category, User, LibraryItem } from './types';
 import { storage } from './services/storage'; 
 import ArticleView from './components/ArticleView';
 import Editor from './components/Editor';
 import CreateTopicModal from './components/CreateTopicModal';
 import DeleteModal from './components/DeleteModal';
-import AdminSection from './components/AdminSection';
 import LibraryView from './components/LibraryView';
-import { BookOpen, Search, Feather, PlusCircle, Trash2, LogIn, LogOut, Mail, User as UserIcon, X, ArrowLeft, Skull, Info, Compass, ChevronLeft, ChevronRight, ThumbsUp, Edit, Book, AlertTriangle, ExternalLink } from 'lucide-react';
+import { BookOpen, Search, Feather, PlusCircle, Trash2, LogIn, LogOut, X, ThumbsUp, Edit, Book, AlertTriangle, ExternalLink, ChevronLeft, ChevronRight } from 'lucide-react';
 
 type ViewState = 'home' | 'topic_detail' | 'reading_article' | 'editor' | 'tag_search' | 'information' | 'introduction' | 'library';
 
 function App() {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [articles, setArticles] = useState<Article[]>([]);
-  const [globalContent, setGlobalContent] = useState<GlobalContent | null>(null);
   const [libraryItems, setLibraryItems] = useState<LibraryItem[]>([]);
   const [userTopicVotes, setUserTopicVotes] = useState<Record<string, string>>({}); 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -33,7 +31,6 @@ function App() {
 
   const [activeCategory, setActiveCategory] = useState<Category | 'All'>('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTag, setActiveTag] = useState<string>('');
   
   const [navHistory, setNavHistory] = useState<{
       view: ViewState, 
@@ -55,7 +52,7 @@ function App() {
 
     const unsubscribeTopics = storage.subscribeTopics((data) => setTopics(data));
     const unsubscribeArticles = storage.subscribeArticles((data) => setArticles(data));
-    const unsubscribeGlobal = storage.subscribeGlobal((data) => setGlobalContent(data));
+    const unsubscribeGlobal = storage.subscribeGlobal((_data) => {}); // Global data subbed but currently unused in UI
     const unsubscribeLibrary = storage.subscribeLibrary((data) => setLibraryItems(data));
     
     const savedUserStr = localStorage.getItem('tlc_current_user');
@@ -379,6 +376,7 @@ service cloud.firestore {
                           <a 
                             href="https://console.firebase.google.com/project/hgnam-df6b9/firestore/rules" 
                             target="_blank" 
+                            rel="noreferrer"
                             className="bg-red-800 text-white py-3 rounded text-center font-bold uppercase tracking-widest hover:bg-red-900 flex items-center justify-center gap-2"
                           >
                             <ExternalLink size={18} /> Đi tới Firebase Console
@@ -406,7 +404,7 @@ service cloud.firestore {
               {matchedTopics.length === 0 && matchedArticles.length === 0 ? <div className="text-center py-20 opacity-60"><Feather className="mx-auto h-16 w-16 mb-4" /><p className="text-xl font-serif">No scrolls found.</p></div> : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {matchedTopics.map(topic => (
-                        <div key={topic.id} onClick={() => openTopicDetail(topic.id)} className="bg-parchment-100 p-6 border border-parchment-300 hover:border-yellow-600 hover:shadow-lg transition-all cursor-pointer rounded-sm">
+                        <div key={topic.id} onClick={() => { setSelectedTopicId(topic.id); setView('topic_detail'); }} className="bg-parchment-100 p-6 border border-parchment-300 hover:border-yellow-600 hover:shadow-lg transition-all cursor-pointer rounded-sm">
                             <div className="flex justify-between items-start mb-2"><h3 className="text-2xl font-display font-bold text-parchment-900"><span className="text-xs bg-parchment-300 px-1 rounded mr-2 align-middle">{topic.id}</span>{topic.title}</h3></div>
                             <p className="font-serif text-parchment-700 mb-4 line-clamp-4">{topic.description}</p>
                             <div className="flex justify-between items-center text-sm text-parchment-500"><span className="uppercase text-xs font-bold bg-parchment-200 px-2 py-1 rounded">{topic.category}</span><span className="flex items-center gap-1"><BookOpen size={14} /> {articles.filter(a => a.topicId === topic.id).length} Records</span></div>
@@ -443,15 +441,13 @@ service cloud.firestore {
             </div>
           )}
           {view === 'reading_article' && currentArticle && currentTopic && (
-            <ArticleView article={currentArticle} topic={currentTopic} isCanon={currentArticle.id === canonArticleId} userVoteId={userTopicVotes[currentTopic.id]} currentUser={currentUser} canGoBack={navHistory.length > 0} onBack={handleBack} onVote={handleVote} onUpdateVariable={handleUpdateVariable} onFork={(tid) => { setEditorTopicId(tid); setView('editor'); }} onViewVariants={() => setView('topic_detail')} onDelete={(aid) => setDeleteTarget({ type: 'article', id: aid, title: currentArticle.title })} onEdit={(a) => { setEditingArticleId(a.id); setEditorTopicId(a.topicId); setView('editor'); }} onTagClick={(t) => { setActiveTag(t); setView('tag_search'); }} onCitationClick={navigateToArticle} onAddComment={(aid, content) => {}} />
+            <ArticleView article={currentArticle} topic={currentTopic} isCanon={currentArticle.id === canonArticleId} userVoteId={userTopicVotes[currentTopic.id]} currentUser={currentUser} canGoBack={navHistory.length > 0} onBack={handleBack} onVote={handleVote} onUpdateVariable={handleUpdateVariable} onFork={(tid) => { setEditorTopicId(tid); setView('editor'); }} onViewVariants={() => setView('topic_detail')} onDelete={(aid) => setDeleteTarget({ type: 'article', id: aid, title: currentArticle.title })} onEdit={(a) => { setEditingArticleId(a.id); setEditorTopicId(a.topicId); setView('editor'); }} onTagClick={(_t) => {}} onCitationClick={navigateToArticle} onAddComment={() => {}} />
           )}
-          {view === 'editor' && editorTopicId && <Editor topic={topics.find(t => t.id === editorTopicId)!} existingArticles={articles} initialArticle={editingArticleId ? articles.find(a => a.id === editingArticleId) : null} onSave={handlePublish} onCancel={() => { if (editingArticleId) setView('reading_article'); else setView('topic_detail'); setEditingArticleId(null); setEditorTopicId(null); }} />}
+          {view === 'editor' && editorTopicId && <Editor topic={topics.find(t => t.id === editorTopicId)!} initialArticle={editingArticleId ? articles.find(a => a.id === editingArticleId) : null} onSave={handlePublish} onCancel={() => { if (editingArticleId) setView('reading_article'); else setView('topic_detail'); setEditingArticleId(null); setEditorTopicId(null); }} />}
         </div>
       </main>
     </div>
   );
 }
-
-const openTopicDetail = (id: string) => {}; // Placeholder
 
 export default App;

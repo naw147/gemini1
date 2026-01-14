@@ -11,8 +11,7 @@ import {
   where,
   QuerySnapshot,
   DocumentData,
-  DocumentSnapshot,
-  QueryDocumentSnapshot
+  DocumentSnapshot
 } from "firebase/firestore";
 import { db } from './firebase';
 import { Article, Topic, User, GlobalContent, LibraryItem } from '../types';

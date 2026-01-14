@@ -1,15 +1,14 @@
 
 import React, { useState } from 'react';
 import { Revision } from '../types';
-import { X, Clock, User as UserIcon, FileText, ChevronRight, ChevronDown } from 'lucide-react';
+import { X, Clock, ChevronRight, ChevronDown } from 'lucide-react';
 
 interface HistoryModalProps {
   revisions: Revision[];
   onClose: () => void;
-  title: string;
 }
 
-const HistoryModal: React.FC<HistoryModalProps> = ({ revisions, onClose, title }) => {
+const HistoryModal: React.FC<HistoryModalProps> = ({ revisions, onClose }) => {
   const sorted = [...revisions].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
