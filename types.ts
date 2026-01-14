@@ -20,7 +20,7 @@ export interface Revision {
   id: string;
   timestamp: string;
   authorName: string;
-  contentSnapshot: string; 
+  contentSnapshot: string; // Plain text snapshot of the content at that time
 }
 
 export interface VariableBlock {
@@ -42,6 +42,7 @@ export interface ImageBlock {
   caption: string;
 }
 
+// Wiki Link (#text#) - Blue, clickable, NO footer entry
 export interface CitationBlock {
   type: 'citation';
   refId: string;   
@@ -49,11 +50,12 @@ export interface CitationBlock {
   label?: string;   
 }
 
+// Manual Citation (/text/) - Black, numbered, YES footer entry
 export interface FootnoteBlock {
   type: 'footnote';
-  content: string; 
-  refId?: string;  
-  label?: string;  
+  content: string; // The text shown in paragraph
+  refId?: string;  // Optional linked ID
+  label?: string;  // Extra info for the footer
 }
 
 export type ContentBlock = VariableBlock | TextBlock | ImageBlock | CitationBlock | FootnoteBlock;
@@ -63,15 +65,15 @@ export interface Article {
   topicId: string;
   title: string;
   authorId: string;
-  narratorIdentity: string; 
-  preface: string; 
+  narratorIdentity: string; // The Name
+  preface: string; // The POV Body / Context
   content: ContentBlock[];
-  references: string; 
+  references: string; // New field for manual references at the bottom
   upvotes: number;
   createdAt: string;
   tags: string[];
   comments: Comment[];
-  history: Revision[]; 
+  history: Revision[]; // Edit history
 }
 
 export interface Topic {
@@ -79,10 +81,11 @@ export interface Topic {
   title: string;
   category: Category;
   description: string;
-  authorId?: string;
-  skullVotes: string[]; 
+  authorId?: string; // Added to allow editing
+  skullVotes: string[]; // Array of User IDs who voted to purge this topic
 }
 
+// New Types for Global Compendium Content
 export interface InfoBlock {
   label: string;
   content: string;
@@ -96,10 +99,11 @@ export interface IntroContent {
 }
 
 export interface GlobalContent {
-  info: InfoBlock[]; 
+  info: InfoBlock[]; // Array of 3 blocks
   intro: IntroContent;
 }
 
+// --- LIBRARY TYPES ---
 export type LibraryCategory = 'LOCATIONS' | 'BESTIARY' | 'THE FIGURES' | 'ARTS & ARTIFACTS';
 
 export interface LibraryItem {
@@ -108,7 +112,8 @@ export interface LibraryItem {
   name: string;
   description: string;
   imageUrl?: string;
-  linkedArticleIds?: string[]; 
+  linkedArticleIds?: string[]; // Changed to array for multiple links
 }
 
+// Helper to determine score (Now just upvotes)
 export const getScore = (article: Article) => article.upvotes;

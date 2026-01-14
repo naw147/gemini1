@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
-import { Article, getScore, Topic, VariableBlock, FootnoteBlock } from '../types';
-import { ThumbsUp, MessageSquare, BookOpen, Lock, List, FileText, Edit, ArrowLeft, History, Trash2 } from 'lucide-react';
+import { Article, getScore, Topic, VariableBlock, CitationBlock, FootnoteBlock, Comment } from '../types';
+import { ThumbsUp, MessageSquare, BookOpen, Lock, List, User, FileText, Edit, ArrowLeft, History, Trash2 } from 'lucide-react';
 import HistoryModal from './HistoryModal';
 
 interface ArticleViewProps {
@@ -10,8 +10,8 @@ interface ArticleViewProps {
   isCanon: boolean;
   userVoteId?: string;
   currentUser: any;
-  canGoBack: boolean;
-  onBack: () => void;
+  canGoBack: boolean; // Prop to check if history stack has items
+  onBack: () => void; // Prop to handle back navigation
   onVote: (articleId: string) => void;
   onUpdateVariable: (articleId: string, varId: string, newValue: number) => void;
   onFork: (topicId: string) => void;
@@ -35,6 +35,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
   onUpdateVariable,
   onDelete,
   onEdit,
+  onTagClick,
   onCitationClick,
   onAddComment
 }) => {
@@ -66,6 +67,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
 
   const isUpvoted = userVoteId === article.id;
 
+  // Extract FOOTNOTES (Not Citations/Links) for the footer
   const footnotes = article.content.filter(b => b.type === 'footnote') as FootnoteBlock[];
   
   return (
@@ -75,6 +77,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
           <HistoryModal 
             revisions={article.history || []} 
             onClose={() => setShowHistory(false)} 
+            title={article.title}
           />
       )}
 
@@ -164,6 +167,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
                         </div>
                     </div>
                     
+                    {/* Action Buttons - Ensure visibility */}
                     <div className="flex flex-row md:flex-col items-end gap-2 shrink-0">
                         <div className="flex items-center gap-1 bg-parchment-100 px-3 py-1 rounded-full border border-parchment-200">
                             <button 
@@ -181,6 +185,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
                             </button>
                         </div>
                         
+                        {/* Edit/Delete Buttons - Only show if author */}
                         {currentUser && currentUser.id === article.authorId && (
                             <div className="flex gap-2">
                                 <button 
@@ -209,6 +214,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
                 </div>
                 </header>
 
+                {/* Preface / POV Context */}
                 {article.preface && (
                     <div id="preface" className="mb-8 p-6 bg-parchment-100/50 border-l-4 border-parchment-400 italic text-parchment-800 font-serif rounded-r overflow-hidden">
                         <h4 className="not-italic text-xs font-bold uppercase text-parchment-500 mb-2">Context / Perspective</h4>
@@ -216,6 +222,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
                     </div>
                 )}
 
+                {/* Main Content - Force break-words to prevent overflow */}
                 <div id="main-content" className="prose prose-lg prose-stone max-w-none font-serif leading-loose text-parchment-900 text-justify break-words overflow-wrap-anywhere">
                 <p style={{ whiteSpace: 'pre-wrap' }}>
                     {article.content.map((block, index) => {
@@ -240,6 +247,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
                         );
                     }
 
+                    // WIKI LINK (#text#) - Blue, Clickable
                     if (block.type === 'citation') {
                         return (
                         <button
@@ -255,6 +263,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
                         );
                     }
 
+                    // FOOTNOTE / MANUAL CITATION (/text/) - Black text, Numbered
                     if (block.type === 'footnote') {
                         const noteIndex = footnotes.findIndex(f => f === block) + 1;
                         return (
@@ -292,6 +301,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
                             >
                             {block.value}
                             </button>
+                            {/* Tooltip */}
                             <span className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover:block w-max bg-parchment-800 text-parchment-50 text-xs px-2 py-1 rounded shadow-lg z-10 pointer-events-none font-sans">
                             {block.label} (Click to Edit)
                             </span>
@@ -303,6 +313,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
                 </p>
                 </div>
 
+                {/* Footnotes Section (From /text/) */}
                 {footnotes.length > 0 && (
                 <div id="linked-records" className="mt-16 pt-6 border-t border-parchment-400">
                     <h4 className="text-lg font-display font-bold text-parchment-900 mb-4 flex items-center gap-2"><FileText size={18}/> References & Notes</h4>
@@ -325,6 +336,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
                 </div>
                 )}
 
+                {/* Manual References Footer */}
                 {article.references && (
                      <div id="references" className="mt-8 pt-6 border-t border-parchment-400">
                         <h4 className="text-lg font-display font-bold text-parchment-900 mb-4">Further Reading</h4>
@@ -334,17 +346,21 @@ const ArticleView: React.FC<ArticleViewProps> = ({
                      </div>
                 )}
 
+                {/* Footer */}
                 <footer className="mt-12 pt-6 border-t border-parchment-300 flex flex-col md:flex-row justify-between items-center text-sm text-parchment-600 font-sans gap-4">
                 <div className="flex gap-3 flex-wrap items-center">
+                    {/* Primary Category Tag */}
                     <span className="bg-parchment-800 text-parchment-50 px-3 py-1 rounded font-display text-xs font-bold uppercase tracking-wider">
                     {topic.category}
                     </span>
                     
                     <span className="text-parchment-400">|</span>
 
+                    {/* User Hashtags */}
                     {article.tags.map(tag => (
                     <button 
                         key={tag} 
+                        onClick={() => onTagClick(tag)}
                         className="text-parchment-700 hover:text-yellow-800 hover:underline transition-colors font-serif italic text-base"
                     >
                         #{tag.replace(/^#/, '')}
@@ -354,9 +370,11 @@ const ArticleView: React.FC<ArticleViewProps> = ({
                 </footer>
             </>
             ) : (
+            /* Discussion / Talk Page */
             <div className="animate-in fade-in">
                 <h3 className="text-xl font-display font-bold text-parchment-900 mb-6 flex items-center gap-2"><MessageSquare /> Council of Scribes</h3>
                 
+                {/* Comment List */}
                 <div className="space-y-6 mb-8">
                     {article.comments.length === 0 ? (
                         <p className="text-parchment-500 italic text-center py-8">No records of debate found.</p>
@@ -378,6 +396,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
                     )}
                 </div>
 
+                {/* Comment Form */}
                 {currentUser ? (
                     <form onSubmit={submitComment} className="bg-parchment-200 p-4 rounded border border-parchment-300">
                          <label className="block text-xs font-bold text-parchment-700 mb-2 uppercase">Add your voice to the council</label>
@@ -408,6 +427,7 @@ const ArticleView: React.FC<ArticleViewProps> = ({
   );
 };
 
+// Simple feather icon for sidebar
 const FeatherIcon = ({size, className}: {size: number, className?: string}) => (
     <svg 
         xmlns="http://www.w3.org/2000/svg" 

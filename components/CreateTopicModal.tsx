@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Category } from '../types';
 import { X, Scroll, Feather } from 'lucide-react';
 
@@ -78,7 +78,7 @@ const CreateTopicModal: React.FC<CreateTopicModalProps> = ({ onClose, onCreate, 
                 placeholder="A comprehensive description of this subject..."
                 className="w-full p-4 bg-white border border-parchment-300 rounded focus:border-yellow-600 outline-none font-serif text-lg h-64 resize-none text-gray-900 leading-relaxed"
                 value={description}
-                onChange={e => description && setDescription(e.target.value)}
+                onChange={e => setDescription(e.target.value)}
               />
             </div>
 

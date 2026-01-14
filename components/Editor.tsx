@@ -5,7 +5,8 @@ import { Save, X, Hash, ArrowLeft, AlertCircle, Image as ImageIcon, Link, User, 
 
 interface EditorProps {
   topic: Topic;
-  initialArticle?: Article | null;
+  existingArticles: Article[]; // To allow citation
+  initialArticle?: Article | null; // For editing
   onSave: (title: string, narrator: string, preface: string, references: string, blocks: ContentBlock[], tags: string[]) => void;
   onCancel: () => void;
 }
@@ -14,22 +15,23 @@ interface EditorProps {
 type EditorBlockState = {
   id: string;
   type: 'text' | 'variable' | 'image' | 'citation' | 'footnote' | 'quote';
-  value: string | number;
-  label?: string;
-  url?: string;
-  caption?: string;
-  refId?: string;
-  refTitle?: string;
+  value: string | number; // For Text/Variable/Quote/Footnote
+  label?: string; // For Variable, Citation, Footnote
+  url?: string; // For Image
+  caption?: string; // For Image
+  refId?: string; // For Citation/Footnote
+  refTitle?: string; // For Citation (Display Text)
   autoFocus?: boolean;
-  isOpen?: boolean;
+  isOpen?: boolean; // Controls if the special block starts open (editing)
 };
 
 const generateId = () => Math.random().toString(36).substr(2, 9);
 
+// Helper to convert ContentBlock to EditorBlockState
 const mapContentToEditorBlocks = (blocks: ContentBlock[]): EditorBlockState[] => {
     return blocks.map(b => {
         const id = generateId();
-        const base = { isOpen: false };
+        const base = { isOpen: false }; // Existing content starts CLOSED (Preview mode)
         if (b.type === 'variable') {
             return { ...base, id, type: 'variable', value: b.value, label: b.label, refId: b.var_id };
         }
@@ -42,6 +44,7 @@ const mapContentToEditorBlocks = (blocks: ContentBlock[]): EditorBlockState[] =>
         if (b.type === 'footnote') {
             return { ...base, id, type: 'footnote', value: b.content, refId: b.refId, label: b.label };
         }
+        // Try to detect Quote HTML and convert back to quote block
         if (b.type === 'text') {
             const quoteMatch = b.value.match(/<div style="border-left: 4px solid #aa834e; padding-left: 1rem; font-style: italic; color: #5c4432; margin: 1rem 0;">(.*?)<\/div>/);
             if (quoteMatch) {
@@ -53,14 +56,17 @@ const mapContentToEditorBlocks = (blocks: ContentBlock[]): EditorBlockState[] =>
     });
 };
 
+// --- Sub-components ---
+
+// TextBlock: Standard text paragraph
 const TextBlock = React.memo(({ 
   id, 
   initialValue, 
   autoFocus, 
   onUpdate,
   onSplitVariable,
-  onSplitCitation,
-  onSplitFootnote,
+  onSplitCitation, // #text#
+  onSplitFootnote, // /text/
   onSplitImage,
   onSplitQuote
 }: { 
@@ -179,6 +185,7 @@ const TextBlock = React.memo(({
     return prev.id === next.id && prev.autoFocus === next.autoFocus; 
 });
 
+// QuoteBlock
 const QuoteBlock = React.memo(({
   id,
   initialValue,
@@ -229,6 +236,7 @@ const QuoteBlock = React.memo(({
     return prev.id === next.id && prev.autoFocus === next.autoFocus;
 });
 
+// --- INTERACTIVE WRAPPERS ---
 const InteractiveBlockWrapper = ({ children, preview, onRemove, initiallyOpen = false }: { children: React.ReactNode, preview: React.ReactNode, onRemove: () => void, initiallyOpen?: boolean }) => {
     const [isEditing, setIsEditing] = useState(initiallyOpen);
     const handleDoubleClick = (e: React.MouseEvent) => { e.stopPropagation(); setIsEditing(true); };
@@ -246,7 +254,7 @@ const InteractiveBlockWrapper = ({ children, preview, onRemove, initiallyOpen = 
     );
 };
 
-const VariableBlockComp: React.FC<{ value: number; label: string; onChangeValue: (v: number) => void; onChangeLabel: (l: string) => void; onRemove: () => void; isOpen?: boolean }> = ({ value, label, onChangeValue, onChangeLabel, onRemove, isOpen }) => {
+const VariableBlock: React.FC<{ value: number; label: string; onChangeValue: (v: number) => void; onChangeLabel: (l: string) => void; onRemove: () => void; isOpen?: boolean }> = ({ value, label, onChangeValue, onChangeLabel, onRemove, isOpen }) => {
   return (
     <InteractiveBlockWrapper onRemove={onRemove} initiallyOpen={isOpen} preview={<span className="font-bold text-blue-800 border-b-2 border-dashed border-blue-300">{value}</span>}>
         <span className="text-blue-400 font-bold text-xs mt-1">#</span>
@@ -290,17 +298,21 @@ const ImageBlockComp: React.FC<{ url: string; caption: string; onChangeCaption: 
   </div>
 );
 
-const Editor: React.FC<EditorProps> = ({ topic, initialArticle, onSave, onCancel }) => {
+// --- Main Editor ---
+
+const Editor: React.FC<EditorProps> = ({ topic, existingArticles, initialArticle, onSave, onCancel }) => {
   const [title, setTitle] = useState(initialArticle?.title || '');
   const [narrator, setNarrator] = useState(initialArticle?.narratorIdentity || '');
   const [preface, setPreface] = useState(initialArticle?.preface || '');
   const [references, setReferences] = useState(initialArticle?.references || '');
   const [tags, setTags] = useState<string>(initialArticle?.tags.map(t => `#${t}`).join(' ') || '');
 
+  // State for Blocks
   const [blocks, setBlocks] = useState<EditorBlockState[]>([
     { id: generateId(), type: 'text', value: '', autoFocus: true }
   ]);
 
+  // Load initial article content
   useEffect(() => {
     if (initialArticle && initialArticle.content) {
         setBlocks(mapContentToEditorBlocks(initialArticle.content));
@@ -310,6 +322,7 @@ const Editor: React.FC<EditorProps> = ({ topic, initialArticle, onSave, onCancel
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingImageIndex = useRef<number | null>(null);
 
+  // Formatting Helper
   const applyFormat = (command: string, value: string | undefined = undefined) => {
     document.execCommand(command, false, value);
   };
@@ -318,6 +331,7 @@ const Editor: React.FC<EditorProps> = ({ topic, initialArticle, onSave, onCancel
     setBlocks(prev => prev.map(b => b.id === id ? { ...b, value } : b));
   }, []);
 
+  // --- SPLIT HELPERS ---
   const handleSplitVariable = useCallback((id: string, before: string, val: number, after: string) => {
     setBlocks(prev => {
         const idx = prev.findIndex(b => b.id === id);
@@ -375,6 +389,7 @@ const Editor: React.FC<EditorProps> = ({ topic, initialArticle, onSave, onCancel
       });
   }, []);
 
+  // --- TOOLBAR HANDLERS ---
   const getSelectionBlockInfo = () => {
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0) return null;
@@ -460,12 +475,16 @@ const Editor: React.FC<EditorProps> = ({ topic, initialArticle, onSave, onCancel
     onSave(title, narrator, preface, references, contentBlocks, tagList);
   };
 
+  const handleContainerClick = (e: React.MouseEvent) => {
+    if (e.target === e.currentTarget && blocks.length > 0) { }
+  };
+
   return (
     <div className="bg-white h-full flex flex-col relative border-l border-parchment-300 shadow-2xl">
       
       <input type="file" ref={fileInputRef} onChange={handleImageFile} className="hidden" accept="image/*" />
 
-      {/* Toolbar */}
+      {/* Toolbar: Fixed at Top of Flex Container */}
       <div className="bg-parchment-100/95 backdrop-blur-sm p-2 border-b border-parchment-300 flex justify-between items-center shadow-md flex-none z-50">
         <div className="flex items-center gap-2">
             <button onClick={onCancel} className="p-2 hover:bg-parchment-200 rounded text-parchment-800 transition-colors"><ArrowLeft size={20} /></button>
@@ -498,14 +517,18 @@ const Editor: React.FC<EditorProps> = ({ topic, initialArticle, onSave, onCancel
         </div>
       </div>
 
+      {/* Scrollable Content Area */}
       <div className="flex-1 overflow-y-auto p-8 md:p-12 custom-scrollbar bg-white">
         <div className="max-w-4xl mx-auto w-full flex flex-col">
+            {/* Metadata Inputs */}
             <div className="mb-10 space-y-6 bg-parchment-50 p-6 rounded border border-parchment-200">
+                {/* Title */}
                 <div>
                 <label className="block text-xs font-bold text-parchment-500 uppercase tracking-wider mb-1">Scroll Title</label>
                 <input type="text" placeholder="The Title of Your Chronicle..." className="w-full text-4xl font-display font-bold placeholder-parchment-300 border-b-2 border-parchment-200 focus:border-yellow-600 outline-none pb-2 text-parchment-900 bg-transparent transition-colors" value={title} onChange={e => setTitle(e.target.value)} autoFocus />
                 </div>
 
+                {/* Narrator */}
                 <div className="bg-parchment-100/50 p-4 rounded border border-parchment-200">
                     <div className="flex items-center gap-2 mb-2 text-parchment-500"><User size={16} /><span className="text-xs font-bold uppercase tracking-wider">Scribe Identity & Perspective</span></div>
                     <div className="space-y-3">
@@ -514,6 +537,7 @@ const Editor: React.FC<EditorProps> = ({ topic, initialArticle, onSave, onCancel
                     </div>
                 </div>
 
+                {/* Tags */}
                 <div className="flex items-center gap-3">
                 <Tag className="text-parchment-400" size={20} />
                 <div className="flex-1">
@@ -528,12 +552,13 @@ const Editor: React.FC<EditorProps> = ({ topic, initialArticle, onSave, onCancel
                 </div>
             </div>
 
-            <div className="font-serif leading-loose text-justify text-parchment-900 min-h-[400px] cursor-text mb-12 p-2 border-l border-transparent hover:border-parchment-200 w-full" style={{ fontSize: '1.125rem' }}>
+            {/* Dynamic Editor Area */}
+            <div onClick={handleContainerClick} className="font-serif leading-loose text-justify text-parchment-900 min-h-[400px] cursor-text mb-12 p-2 border-l border-transparent hover:border-parchment-200 w-full" style={{ fontSize: '1.125rem' }}>
                 {blocks.map((block) => (
                     <React.Fragment key={block.id}>
                         {block.type === 'text' && <TextBlock id={block.id} initialValue={block.value as string} autoFocus={block.autoFocus} onUpdate={updateBlock} onSplitVariable={handleSplitVariable} onSplitCitation={handleSplitCitation} onSplitFootnote={handleSplitFootnote} onSplitImage={handleSplitImage} onSplitQuote={handleSplitQuote} />}
                         {block.type === 'quote' && <QuoteBlock id={block.id} initialValue={block.value as string} autoFocus={block.autoFocus} onUpdate={updateBlock} onExit={handleQuoteExit} />}
-                        {block.type === 'variable' && <VariableBlockComp value={Number(block.value)} label={block.label || ''} isOpen={block.isOpen} onChangeValue={(v) => { setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, value: v } : b)); }} onChangeLabel={(l) => { setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, label: l } : b)); }} onRemove={() => removeBlock(block.id)} />}
+                        {block.type === 'variable' && <VariableBlock value={Number(block.value)} label={block.label || ''} isOpen={block.isOpen} onChangeValue={(v) => { setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, value: v } : b)); }} onChangeLabel={(l) => { setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, label: l } : b)); }} onRemove={() => removeBlock(block.id)} />}
                         {block.type === 'image' && <ImageBlockComp url={block.url || ''} caption={block.caption || ''} onChangeCaption={(val) => { setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, caption: val } : b)); }} onRemove={() => removeBlock(block.id)} />}
                         {block.type === 'citation' && <LinkBlockComp title={block.refTitle || ''} refId={block.refId || ''} label={block.label || ''} isOpen={block.isOpen} onChangeTitle={(v) => { setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, refTitle: v } : b)); }} onChangeId={(v) => { setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, refId: v } : b)); }} onChangeLabel={(v) => { setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, label: v } : b)); }} onRemove={() => removeBlock(block.id)} />}
                         {block.type === 'footnote' && <FootnoteBlockComp content={String(block.value)} refId={block.refId || ''} label={block.label || ''} isOpen={block.isOpen} onChangeContent={(v) => { setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, value: v } : b)); }} onChangeId={(v) => { setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, refId: v } : b)); }} onChangeLabel={(v) => { setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, label: v } : b)); }} onRemove={() => removeBlock(block.id)} />}
@@ -541,6 +566,7 @@ const Editor: React.FC<EditorProps> = ({ topic, initialArticle, onSave, onCancel
                 ))}
             </div>
             
+            {/* Footer */}
             <div className="space-y-4">
                 <div className="bg-parchment-50 p-6 rounded border border-parchment-200">
                     <label className="block text-xs font-bold text-parchment-500 uppercase tracking-wider mb-2 flex items-center gap-2"><Book size={14} /> References / Further Reading / External Links</label>
@@ -548,6 +574,7 @@ const Editor: React.FC<EditorProps> = ({ topic, initialArticle, onSave, onCancel
                 </div>
             </div>
 
+            {/* Publish Button */}
             <div className="mt-auto pt-6 border-t border-parchment-200 pb-12">
                 <button onClick={handleSave} disabled={!title || !narrator} className="w-full flex items-center justify-center gap-3 bg-yellow-700 hover:bg-yellow-800 disabled:bg-parchment-400 disabled:cursor-not-allowed text-white py-4 rounded shadow-lg transition-all transform hover:-translate-y-1 font-display font-bold text-lg uppercase tracking-widest">
                     <Save size={24} /> {initialArticle ? 'Update Scroll' : 'Publish to Archives'}

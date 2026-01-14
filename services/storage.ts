@@ -1,147 +1,255 @@
 
-import { 
-  collection, 
-  doc, 
-  setDoc, 
-  getDocs, 
-  deleteDoc, 
-  updateDoc, 
-  onSnapshot, 
-  query, 
-  where,
-  QuerySnapshot,
-  DocumentData,
-  DocumentSnapshot
-} from "firebase/firestore";
-import { db } from './firebase';
 import { Article, Topic, User, GlobalContent, LibraryItem } from '../types';
 
-const COLLECTIONS = {
-  TOPICS: 'topics',
-  ARTICLES: 'articles',
-  USERS: 'users',
-  GLOBAL: 'global_config',
-  LIBRARY: 'library'
+// Using localStorage to persist data for the demo
+const STORAGE_KEYS = {
+  TOPICS: 'tlc_topics',
+  ARTICLES: 'tlc_articles',
+  USERS: 'tlc_users',
+  GLOBAL: 'tlc_global_content',
+  LIBRARY: 'tlc_library'
 };
 
+// Default Global Content
 const DEFAULT_GLOBAL: GlobalContent = {
   info: [
-    { label: 'Chronicle Status', content: 'The archives are currently stable.' },
-    { label: 'Master Scribe', content: 'Overseeing the subjective truths.' },
-    { label: 'Last Convergence', content: 'Occurred during the era of shadows.' }
+    { label: '', content: '' },
+    { label: '', content: '' },
+    { label: '', content: '' }
   ],
   intro: {
-    fundamentals: 'The world is breathing, changing with every word written...',
-    compass: 'We write not to define a single truth, but to explore the many folds of existence.',
-    laws: '1. Fragile, 2. Cyclical, 3. Corrupt, 4. Interconnected, 5. Uncertain.',
-    gameRules: 'Respect the flow of time. Do not overwrite canon without consensus.'
+    fundamentals: 'The world is breathing...',
+    compass: 'We write not to define, but to explore.',
+    laws: 'Strict adherence required.',
+    gameRules: 'Respect the narrative flow.'
   }
 };
 
-let connectionErrorHandler: ((errorType: 'API_DISABLED' | 'RULES_DENIED' | null) => void) | null = null;
+// Helper to simulate network delay
+const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-const handleFirestoreError = (error: any, context: string) => {
-  console.error(`Firestore Error [${context}]:`, error);
-  const errorMessage = error.message || "";
-  if (errorMessage.includes("disabled")) {
-    connectionErrorHandler?.('API_DISABLED');
-  } else if (error.code === 'permission-denied') {
-    connectionErrorHandler?.('RULES_DENIED');
-  }
+// Simple event bus for subscriptions
+const listeners: { 
+    topics: ((topics: Topic[]) => void)[], 
+    articles: ((articles: Article[]) => void)[],
+    global: ((content: GlobalContent) => void)[],
+    library: ((items: LibraryItem[]) => void)[]
+} = {
+  topics: [],
+  articles: [],
+  global: [],
+  library: []
+};
+
+const getLocalTopics = (): Topic[] => {
+    try {
+        const s = localStorage.getItem(STORAGE_KEYS.TOPICS);
+        const topics = s ? JSON.parse(s) : [];
+        // Migration: Ensure skullVotes exists
+        return topics.map((t: any) => ({
+            ...t,
+            skullVotes: t.skullVotes || []
+        }));
+    } catch (e) { return []; }
+};
+
+const getLocalArticles = (): Article[] => {
+    try {
+        const s = localStorage.getItem(STORAGE_KEYS.ARTICLES);
+        const arts = s ? JSON.parse(s) : [];
+        return arts.map((a: any) => ({
+            ...a,
+            history: a.history || [] // Ensure history array exists
+        }));
+    } catch (e) { return []; }
+};
+
+const getLocalUsers = (): Record<string, User> => {
+    try {
+        const s = localStorage.getItem(STORAGE_KEYS.USERS);
+        return s ? JSON.parse(s) : {};
+    } catch (e) { return {}; }
+};
+
+const getLocalGlobal = (): GlobalContent => {
+    try {
+        const s = localStorage.getItem(STORAGE_KEYS.GLOBAL);
+        if (s) {
+            const data = JSON.parse(s);
+            if (!data.intro.gameRules) {
+                data.intro = { ...DEFAULT_GLOBAL.intro, ...data.intro, gameRules: data.intro.gameRules || DEFAULT_GLOBAL.intro.gameRules };
+            }
+            return data;
+        }
+        return DEFAULT_GLOBAL;
+    } catch (e) { return DEFAULT_GLOBAL; }
+};
+
+const getLocalLibrary = (): LibraryItem[] => {
+    try {
+        const s = localStorage.getItem(STORAGE_KEYS.LIBRARY);
+        return s ? JSON.parse(s) : [];
+    } catch (e) { return []; }
+};
+
+const notify = (type: 'topics' | 'articles' | 'global' | 'library') => {
+    if (type === 'topics') {
+        const data = getLocalTopics();
+        listeners.topics.forEach(cb => cb(data));
+    } else if (type === 'articles') {
+        const data = getLocalArticles();
+        listeners.articles.forEach(cb => cb(data));
+    } else if (type === 'global') {
+        const data = getLocalGlobal();
+        listeners.global.forEach(cb => cb(data));
+    } else if (type === 'library') {
+        const data = getLocalLibrary();
+        listeners.library.forEach(cb => cb(data));
+    }
 };
 
 export const storage = {
-  onConnectionError: (handler: (errorType: 'API_DISABLED' | 'RULES_DENIED' | null) => void) => {
-    connectionErrorHandler = handler;
-  },
-
   subscribeTopics: (callback: (topics: Topic[]) => void) => {
-    return onSnapshot(collection(db, COLLECTIONS.TOPICS), (snapshot: QuerySnapshot<DocumentData>) => {
-      connectionErrorHandler?.(null);
-      callback(snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as Topic[]);
-    }, (e) => handleFirestoreError(e, "subscribeTopics"));
+    listeners.topics.push(callback);
+    setTimeout(() => callback(getLocalTopics()), 0);
+    return () => {
+        listeners.topics = listeners.topics.filter(c => c !== callback);
+    };
   },
 
   subscribeArticles: (callback: (articles: Article[]) => void) => {
-    return onSnapshot(collection(db, COLLECTIONS.ARTICLES), (snapshot: QuerySnapshot<DocumentData>) => {
-      callback(snapshot.docs.map(doc => ({
-        ...doc.data(),
-        id: doc.id,
-        history: doc.data().history || [],
-        comments: doc.data().comments || []
-      })) as Article[]);
-    }, (e) => handleFirestoreError(e, "subscribeArticles"));
+    listeners.articles.push(callback);
+    setTimeout(() => callback(getLocalArticles()), 0);
+    return () => {
+        listeners.articles = listeners.articles.filter(c => c !== callback);
+    };
   },
 
   subscribeGlobal: (callback: (content: GlobalContent) => void) => {
-    const globalDoc = doc(db, COLLECTIONS.GLOBAL, 'main');
-    return onSnapshot(globalDoc, (snapshot: DocumentSnapshot<DocumentData>) => {
-      if (snapshot.exists()) {
-        callback(snapshot.data() as GlobalContent);
-      } else {
-        setDoc(globalDoc, DEFAULT_GLOBAL).catch(e => handleFirestoreError(e, "initGlobal"));
-        callback(DEFAULT_GLOBAL);
-      }
-    }, (e) => handleFirestoreError(e, "subscribeGlobal"));
+    listeners.global.push(callback);
+    setTimeout(() => callback(getLocalGlobal()), 0);
+    return () => {
+        listeners.global = listeners.global.filter(c => c !== callback);
+    };
   },
 
   subscribeLibrary: (callback: (items: LibraryItem[]) => void) => {
-    return onSnapshot(collection(db, COLLECTIONS.LIBRARY), (snapshot: QuerySnapshot<DocumentData>) => {
-      callback(snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as LibraryItem[]);
-    }, (e) => handleFirestoreError(e, "subscribeLibrary"));
+      listeners.library.push(callback);
+      setTimeout(() => callback(getLocalLibrary()), 0);
+      return () => {
+          listeners.library = listeners.library.filter(c => c !== callback);
+      };
   },
 
   saveTopic: async (topic: Topic) => {
-    try { await setDoc(doc(db, COLLECTIONS.TOPICS, topic.id), topic); } 
-    catch (e) { handleFirestoreError(e, "saveTopic"); }
+    await delay(300);
+    const topics = getLocalTopics();
+    const idx = topics.findIndex(t => t.id === topic.id);
+    if (idx >= 0) topics[idx] = topic;
+    else topics.push(topic);
+    localStorage.setItem(STORAGE_KEYS.TOPICS, JSON.stringify(topics));
+    notify('topics');
   },
 
   deleteTopic: async (topicId: string) => {
-    try {
-      await deleteDoc(doc(db, COLLECTIONS.TOPICS, topicId));
-      const q = query(collection(db, COLLECTIONS.ARTICLES), where("topicId", "==", topicId));
-      const querySnapshot = await getDocs(q);
-      await Promise.all(querySnapshot.docs.map(d => deleteDoc(d.ref)));
-    } catch (e) { handleFirestoreError(e, "deleteTopic"); }
+    await delay(300);
+    let topics = getLocalTopics();
+    topics = topics.filter(t => t.id !== topicId);
+    localStorage.setItem(STORAGE_KEYS.TOPICS, JSON.stringify(topics));
+    
+    // Cascade delete articles
+    let articles = getLocalArticles();
+    articles = articles.filter(a => a.topicId !== topicId);
+    localStorage.setItem(STORAGE_KEYS.ARTICLES, JSON.stringify(articles));
+    
+    notify('topics');
+    notify('articles');
   },
 
   saveArticle: async (article: Article) => {
-    try { await setDoc(doc(db, COLLECTIONS.ARTICLES, article.id), article); } 
-    catch (e) { handleFirestoreError(e, "saveArticle"); }
+    await delay(300);
+    const articles = getLocalArticles();
+    const idx = articles.findIndex(a => a.id === article.id);
+    if (idx >= 0) articles[idx] = article;
+    else articles.push(article);
+    localStorage.setItem(STORAGE_KEYS.ARTICLES, JSON.stringify(articles));
+    notify('articles');
   },
 
   deleteArticle: async (articleId: string) => {
-    try { await deleteDoc(doc(db, COLLECTIONS.ARTICLES, articleId)); } 
-    catch (e) { handleFirestoreError(e, "deleteArticle"); }
-  },
-
-  updateArticleVotes: async (articleId: string, newUpvotes: number) => {
-    try { await updateDoc(doc(db, COLLECTIONS.ARTICLES, articleId), { upvotes: newUpvotes }); } 
-    catch (e) { handleFirestoreError(e, "updateVotes"); }
+    await delay(300);
+    let articles = getLocalArticles();
+    articles = articles.filter(a => a.id !== articleId);
+    localStorage.setItem(STORAGE_KEYS.ARTICLES, JSON.stringify(articles));
+    notify('articles');
   },
 
   saveUser: async (user: User) => {
-    try {
-      await setDoc(doc(db, COLLECTIONS.USERS, user.id), user);
-      return user;
-    } catch (e) { handleFirestoreError(e, "saveUser"); throw e; }
+    await delay(300);
+    const users = getLocalUsers();
+    users[user.id] = user;
+    localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
+    return user;
   },
 
   getUserByEmail: async (email: string): Promise<User | undefined> => {
-    try {
-      const q = query(collection(db, COLLECTIONS.USERS), where("email", "==", email));
-      const querySnapshot = await getDocs(q);
-      return !querySnapshot.empty ? querySnapshot.docs[0].data() as User : undefined;
-    } catch (e) { handleFirestoreError(e, "getUser"); return undefined; }
+    await delay(300);
+    const users = getLocalUsers();
+    return Object.values(users).find((u: User) => u.email === email);
+  },
+  
+  updateArticleVotes: async (articleId: string, newUpvotes: number) => {
+    const articles = getLocalArticles();
+    const article = articles.find(a => a.id === articleId);
+    if (article) {
+        article.upvotes = newUpvotes;
+        localStorage.setItem(STORAGE_KEYS.ARTICLES, JSON.stringify(articles));
+        notify('articles');
+    }
   },
 
+  updateArticleContent: async (articleId: string, newContent: any[]) => {
+    const articles = getLocalArticles();
+    const article = articles.find(a => a.id === articleId);
+    if (article) {
+        article.content = newContent;
+        localStorage.setItem(STORAGE_KEYS.ARTICLES, JSON.stringify(articles));
+        notify('articles');
+    }
+  },
+  
+  addComment: async (articleId: string, newComments: any[]) => {
+      const articles = getLocalArticles();
+      const article = articles.find(a => a.id === articleId);
+      if (article) {
+          article.comments = newComments;
+          localStorage.setItem(STORAGE_KEYS.ARTICLES, JSON.stringify(articles));
+          notify('articles');
+      }
+  },
+
+  saveGlobalContent: async (content: GlobalContent) => {
+      await delay(300);
+      localStorage.setItem(STORAGE_KEYS.GLOBAL, JSON.stringify(content));
+      notify('global');
+  },
+
+  // --- LIBRARY METHODS ---
   saveLibraryItem: async (item: LibraryItem) => {
-    try { await setDoc(doc(db, COLLECTIONS.LIBRARY, item.id), item); } 
-    catch (e) { handleFirestoreError(e, "saveLibrary"); }
+      await delay(300);
+      const items = getLocalLibrary();
+      const idx = items.findIndex(i => i.id === item.id);
+      if (idx >= 0) items[idx] = item;
+      else items.push(item);
+      localStorage.setItem(STORAGE_KEYS.LIBRARY, JSON.stringify(items));
+      notify('library');
   },
 
   deleteLibraryItem: async (itemId: string) => {
-    try { await deleteDoc(doc(db, COLLECTIONS.LIBRARY, itemId)); } 
-    catch (e) { handleFirestoreError(e, "deleteLibrary"); }
+      await delay(300);
+      let items = getLocalLibrary();
+      items = items.filter(i => i.id !== itemId);
+      localStorage.setItem(STORAGE_KEYS.LIBRARY, JSON.stringify(items));
+      notify('library');
   }
 };
